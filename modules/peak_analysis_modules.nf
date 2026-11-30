@@ -448,6 +448,8 @@ process plot_histone_at_genes_process {
 
     """
     #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
 
     ########### deeptools params ##########
 
@@ -460,7 +462,9 @@ process plot_histone_at_genes_process {
     # fix the genebody file
     awk  '\$2!=\$3 {print \$0}' "${wtvslowup_genebody}" > "${up_genes_nozero}"
 
-    computeMatrix scale-regions -S ${bw_names.join(' ')} \
+    cp /lustre/fs8/risc_lab/scratch/lnie/project/h1/public_data/* .
+
+    computeMatrix scale-regions -S ${bw_names.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG.bigWig ENCFF459XNY_plus_strand_methylation_CpG.bigWig \
     -R "${up_genes_nozero}" \
     --beforeRegionStartLength 3000 \
     --regionBodyLength 5000 \
@@ -473,7 +477,7 @@ process plot_histone_at_genes_process {
     
     plotHeatmap -m "${out_matrix_scores_upgenes}" \
     -out "${png_heatmap_upgenes}" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 8 \
     --dpi 300 \
@@ -485,7 +489,7 @@ process plot_histone_at_genes_process {
 
     awk  '\$2!=\$3 {print \$0}' "${wtvslowdown_nochange_genebody}" > "${down_unchanging_genes_nozero}"
 
-    computeMatrix scale-regions -S ${bw_names.join(' ')} \
+    computeMatrix scale-regions -S ${bw_names.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG.bigWig ENCFF459XNY_plus_strand_methylation_CpG.bigWig \
     -R "${down_unchanging_genes_nozero}" \
     --beforeRegionStartLength 3000 \
     --regionBodyLength 5000 \
@@ -498,7 +502,7 @@ process plot_histone_at_genes_process {
     
     plotHeatmap -m "${out_matrix_scores_down_unchange_genes}" \
     -out "${png_heatmap_down_unchanging_genes}" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 8 \
     --dpi 300 \
@@ -511,7 +515,7 @@ process plot_histone_at_genes_process {
     # now plotting both together
 
     computeMatrix scale-regions -S ${bw_names.join(' ')} \
-    -R "${up_genes_nozero}" "${down_unchanging_genes_nozero}" \
+    -R "${up_genes_nozero}" "${down_unchanging_genes_nozero}" ENCFF430PNX_minus_strand_methylation_CpG.bigWig ENCFF459XNY_plus_strand_methylation_CpG.bigWig \
     --beforeRegionStartLength 3000 \
     --regionBodyLength 5000 \
     --afterRegionStartLength 3000 \
@@ -522,7 +526,7 @@ process plot_histone_at_genes_process {
 
     plotHeatmap -m "${out_matrix_scores_both}" \
     -out "${png_heatmap_both}" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 8 \
     --dpi 300 \
@@ -1176,6 +1180,23 @@ process merge_concat_peaks_process {
     output:
 
     //tuple val(histone), val(condition), val(list_of_10kb_merged_names), val(list_of_10kb_merged_paths) , emit: merged_10kb_concat_peaks
+    path("${output_100bp_merged_first_mPeak}"), optional: true, emit: first_100bp_merged_peak
+
+    path("${output_100bp_merged_second_mPeak}"), optional: true, emit: second_100bp_merged_peak
+
+    path("${output_500bp_merged_first_mPeak}"), optional: true, emit: first_500bp_merged_peak
+
+    path("${output_500bp_merged_second_mPeak}"), optional: true, emit: second_500bp_merged_peak
+
+    path("${output_1kb_merged_first_mPeak}"), optional: true, emit: first_1kb_merged_peak
+
+    path("${output_1kb_merged_second_mPeak}"), optional: true, emit: second_1kb_merged_peak
+
+    path("${concat_100bp_merged_both_mPeak}"), optional: true, emit: concat_100bp_merged_peak
+
+    path("${concat_500bp_merged_both_mPeak}"), optional: true, emit: concat_500bp_merged_peak
+
+    path("${concat_1kb_merged_both_mPeak}"), optional: true, emit: concat_1kb_merged_peak
 
     path("${output_10kb_merged_first_mPeak}"), optional: true, emit: first_10kb_merged_peak
 
@@ -1310,6 +1331,18 @@ process merge_concat_peaks_process {
     }
     else {
 
+        output_100bp_merged_first_mPeak = first_mPeak.replace(/.broadPeak/, "_100bp_merged.bed")
+        output_100bp_merged_second_mPeak = second_mPeak.replace(/.broadPeak/, "_100bp_merged.bed")
+        concat_100bp_merged_both_mPeak = "concat_master_${bothConditions}_${histone}_100bp_merged.bed"
+
+        output_500bp_merged_first_mPeak = first_mPeak.replace(/.broadPeak/, "_500bp_merged.bed")
+        output_500bp_merged_second_mPeak = second_mPeak.replace(/.broadPeak/, "_500bp_merged.bed")
+        concat_500bp_merged_both_mPeak = "concat_master_${bothConditions}_${histone}_500bp_merged.bed"
+
+        output_1kb_merged_first_mPeak = first_mPeak.replace(/.broadPeak/, "_1kb_merged.bed")
+        output_1kb_merged_second_mPeak = second_mPeak.replace(/.broadPeak/, "_1kb_merged.bed")
+        concat_1kb_merged_both_mPeak = "concat_master_${bothConditions}_${histone}_1kb_merged.bed"
+
         output_10kb_merged_first_mPeak = first_mPeak.replace(/.broadPeak/, "_10kb_merged.bed")
         output_10kb_merged_second_mPeak = second_mPeak.replace(/.broadPeak/, "_10kb_merged.bed")
         concat_10kb_merged_both_mPeak = "concat_master_${bothConditions}_${histone}_10kb_merged.bed"
@@ -1336,6 +1369,56 @@ process merge_concat_peaks_process {
         sort -k1,1 -k2,2n ${first_mPeak} > sorted_first_peak.broadPeak
 
         sort -k1,1 -k2,2n ${second_mPeak} > sorted_second_peak.broadPeak
+
+        # merging the first concat peaks by 100bp
+        bedtools merge \
+        -i sorted_first_peak.broadPeak \
+        -d 100 \
+        > ${output_100bp_merged_first_mPeak}
+
+
+        # merging the second concat peaks by 100bp
+        bedtools merge \
+        -i sorted_second_peak.broadPeak \
+        -d 100 \
+        > ${output_100bp_merged_second_mPeak}
+
+        # concatenating 100bp
+        cat ${output_100bp_merged_first_mPeak} ${output_100bp_merged_second_mPeak} > ${concat_100bp_merged_both_mPeak}
+
+
+        # merging the first concat peaks by 500bp
+        bedtools merge \
+        -i sorted_first_peak.broadPeak \
+        -d 500 \
+        > ${output_500bp_merged_first_mPeak}
+
+
+        # merging the second concat peaks by 500bp
+        bedtools merge \
+        -i sorted_second_peak.broadPeak \
+        -d 500 \
+        > ${output_500bp_merged_second_mPeak}
+
+        # concatenating 500bp
+        cat ${output_500bp_merged_first_mPeak} ${output_500bp_merged_second_mPeak} > ${concat_500bp_merged_both_mPeak}
+
+
+        # merging the first concat peaks by 1kb
+        bedtools merge \
+        -i sorted_first_peak.broadPeak \
+        -d 1000 \
+        > ${output_1kb_merged_first_mPeak}
+
+
+        # merging the second concat peaks by 1kb
+        bedtools merge \
+        -i sorted_second_peak.broadPeak \
+        -d 1000 \
+        > ${output_1kb_merged_second_mPeak}
+
+        # concatenating 1kb
+        cat ${output_1kb_merged_first_mPeak} ${output_1kb_merged_second_mPeak} > ${concat_1kb_merged_both_mPeak}
 
         
 
@@ -5103,6 +5186,8 @@ process plot_histones_at_peaks_process {
 
     """
     #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
 
     ###### deeptools parameters ####
 
@@ -5326,6 +5411,8 @@ process plot_at_up_down_peaks_process {
 
     """
     #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
 
     ########### deeptools params ##########
 
@@ -5800,6 +5887,8 @@ process atac_signal_over_peaks_process {
 
     """
     #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
 
     awk  '\$2!=\$3 {print \$0}' "${up_peaks}" > "${up_peaks_nozero}"
     awk  '\$2!=\$3 {print \$0}' "${down_peaks}" > "${down_peaks_nozero}"
@@ -6061,6 +6150,170 @@ process bedtools_stranded_create_process {
 }
 
 
+process rna_bam_to_bigwig_process {
+
+    debug true
+
+    label 'normal_big_memory'
+
+    conda '/ru-auth/local/home/rjohnson/miniconda3/envs/deeptools_rj'
+
+    publishDir "./bigwigs/rna_signal", mode: 'copy', pattern: '*.bigwig', overwrite: true
+
+    input:
+
+    tuple val(condition_label), val(sample_label), path(bam_bai_files)
+
+    output:
+
+    tuple val(condition_label), val(sample_label), path("${bigwig_name}"), emit: rna_bigwig
+
+    script:
+
+    bam_file = bam_bai_files.find { it.name.endsWith('.bam') }
+    if (bam_file == null) {
+        throw new IllegalArgumentException("No .bam file was supplied for ${condition_label} ${sample_label}")
+    }
+
+    safe_condition = "${condition_label}".replaceAll(/[^A-Za-z0-9_.-]+/, '_')
+    safe_sample = "${bam_file.baseName}".replaceAll(/[^A-Za-z0-9_.-]+/, '_')
+    bigwig_name = "${safe_condition}_${safe_sample}_CPM.bigwig"
+
+    """
+    #!/usr/bin/env bash
+
+    bamCoverage \\
+        --bam "${bam_file}" \\
+        --outFileName "${bigwig_name}" \\
+        --outFileFormat bigwig \\
+        --normalizeUsing CPM \\
+        --numberOfProcessors ${task.cpus}
+    """
+}
+
+
+process plot_rna_signal_over_differential_peaks_process {
+
+    label 'normal_big_memory'
+
+    conda '/ru-auth/local/home/rjohnson/miniconda3/envs/deeptools-3.5.6_rj'
+
+    publishDir "./heatmaps/rna_signal_over_differential_peaks", mode: 'copy', pattern: '*.{pdf,svg}', overwrite: true
+
+    input:
+
+    tuple val(condition_labels), val(sample_labels), path(bigwig_files)
+    tuple val(peak_group), path(up_peak_file), path(down_peak_file), path(unchanging_peak_file), path(master_peak_file)
+
+    output:
+
+    path('*.{pdf,svg}'), optional: true, emit: rna_peak_plots
+
+    script:
+
+    bigwig_labels = (0..<condition_labels.size()).collect { index ->
+        condition_text = "${condition_labels[index]}".replaceAll(/[^A-Za-z0-9_.-]+/, '_')
+        sample_text = "${sample_labels[index]}".replaceAll(/[^A-Za-z0-9_.-]+/, '_')
+        sample_lines = sample_text.tokenize('_').collate(2).collect { words -> words.join('_') }.join('\n')
+        "${condition_text}\n${sample_lines}"
+    }
+    bigwig_file_args = bigwig_files.collect { "\"${it}\"" }.join(' ')
+    bigwig_label_args = bigwig_labels.collect { "\"${it}\"" }.join(' ')
+
+    peak_group_label = "${peak_group}".replaceAll(/[^A-Za-z0-9_.-]+/, '_')
+    matrix_name = "${peak_group_label}_rna_signal_matrix.mat.gz"
+    heatmap_name = "${peak_group_label}_rna_signal_over_peaks_heatmap.pdf"
+    heatmap_svg_name = "${peak_group_label}_rna_signal_over_peaks_heatmap.svg"
+    profile_name = "${peak_group_label}_rna_signal_over_peaks_profile.pdf"
+    profile_svg_name = "${peak_group_label}_rna_signal_over_peaks_profile.svg"
+
+    region_files = [up_peak_file, down_peak_file, unchanging_peak_file, master_peak_file]
+    region_labels = ['up', 'down', 'unchanging', 'master']
+    active_region_indices = (0..<region_files.size()).findAll { index -> region_files[index].size() > 0 }
+    region_file_args = active_region_indices.collect { index -> "\"${region_files[index]}\"" }.join(' ')
+    active_region_label_args = active_region_indices.collect { index -> "\"${region_labels[index]}\"" }.join(' ')
+
+    plot_commands = active_region_indices.isEmpty() ?
+        "echo 'Skipping ${peak_group_label}: all differential peak groups are empty'" :
+        """
+        computeMatrix reference-point \\
+            --referencePoint center \\
+            -S ${bigwig_file_args} \\
+            -R ${region_file_args} \\
+            --beforeRegionStartLength 8000 \\
+            --afterRegionStartLength 8000 \\
+            --binSize 100 \\
+            --skipZeros \\
+            --missingDataAsZero \\
+            --quiet \\
+            --numberOfProcessors ${task.cpus} \\
+            --outFileName "${matrix_name}"
+
+        plotHeatmap \\
+            --matrixFile "${matrix_name}" \\
+            --outFileName "${heatmap_name}" \\
+            --colorMap 'Reds' \\
+            --zMin 0 \\
+            --zMax "auto" \\
+            --sortRegions "descend" \\
+            --sortUsing sum \\
+            --perGroup \\
+            --regionsLabel ${active_region_label_args} \\
+            --heatmapWidth 8 \\
+            --heatmapHeight 20 \\
+            --dpi 300 \\
+            --labelRotation 30 \\
+            --samplesLabel ${bigwig_label_args} \\
+            --plotTitle "RNA/Pro-seq signal over differential ${peak_group_label} peaks"
+
+        plotHeatmap \\
+            --matrixFile "${matrix_name}" \\
+            --outFileName "${heatmap_svg_name}" \\
+            --colorMap 'Reds' \\
+            --zMin 0 \\
+            --zMax "auto" \\
+            --sortRegions "descend" \\
+            --sortUsing sum \\
+            --perGroup \\
+            --regionsLabel ${active_region_label_args} \\
+            --heatmapWidth 8 \\
+            --heatmapHeight 20 \\
+            --dpi 300 \\
+            --labelRotation 30 \\
+            --samplesLabel ${bigwig_label_args} \\
+            --plotTitle "RNA/Pro-seq signal over differential ${peak_group_label} peaks"
+
+        plotProfile \\
+            --matrixFile "${matrix_name}" \\
+            --outFileName "${profile_name}" \\
+            --plotHeight 20 \\
+            --plotWidth 20 \\
+            --perGroup \\
+            --dpi 300 \\
+            --samplesLabel ${bigwig_label_args} \\
+            --plotTitle "RNA/Pro-seq signal over differential ${peak_group_label} peaks"
+
+        plotProfile \\
+            --matrixFile "${matrix_name}" \\
+            --outFileName "${profile_svg_name}" \\
+            --plotHeight 20 \\
+            --plotWidth 20 \\
+            --perGroup \\
+            --dpi 300 \\
+            --samplesLabel ${bigwig_label_args} \\
+            --plotTitle "RNA/Pro-seq signal over differential ${peak_group_label} peaks"
+        """
+
+    """
+    #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
+
+    ${plot_commands}
+    """
+}
+
+
 process signal_over_gene_tss_process {
 
     // conda '/ru-auth/local/home/rjohnson/miniconda3/envs/deeptools-3.5.6_rj'
@@ -6150,6 +6403,8 @@ process signal_over_gene_tss_process {
 
     """
     #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
 
     #cat \${up_peaks} \${down_peaks} > \${concat_diff_peaks}
 
@@ -6177,12 +6432,16 @@ process signal_over_gene_tss_process {
 
     #################################################################
 
+    cp /lustre/fs8/risc_lab/scratch/lnie/project/h1/public_data/ENCFF430PNX_minus_strand_methylation_CpG.bigWig .
+    cp /lustre/fs8/risc_lab/scratch/lnie/project/h1/public_data/ENCFF459XNY_plus_strand_methylation_CpG.bigWig .
+    
+
     # now doing this for the rna seq genes and not the proseq genes
 
-    computeMatrix reference-point \
-    -S ${bw_names.join(" ")} \
+    computeMatrix scale-regions \
+    -S ${bw_names.join(" ")} ENCFF430PNX_minus_strand_methylation_CpG.bigWig  ENCFF459XNY_plus_strand_methylation_CpG.bigWig \
     -R ${up_genes_norm} ${down_genes_norm} ${unchanging_genes_norm} \
-    --referencePoint "TSS" \
+    --regionBodyLength 5000 \
     --beforeRegionStartLength 5000 \
     --afterRegionStartLength 5000 \
     --binSize 100 \
@@ -6200,10 +6459,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG  ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6216,10 +6475,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6233,20 +6492,20 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
 
     ######################### up and unchanging genes only #################
 
-    computeMatrix reference-point \
-    -S ${bw_names.join(" ")} \
+    computeMatrix scale-regions \
+    -S ${bw_names.join(" ")} ENCFF430PNX_minus_strand_methylation_CpG.bigWig  ENCFF459XNY_plus_strand_methylation_CpG.bigWig \
     -R ${up_genes_norm} ${unchanging_genes_norm} \
-    --referencePoint "TSS" \
+    --regionBodyLength 5000 \
     --beforeRegionStartLength 5000 \
     --afterRegionStartLength 5000 \
     --binSize 100 \
@@ -6264,10 +6523,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6280,10 +6539,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6297,10 +6556,10 @@ process signal_over_gene_tss_process {
     # because I put the TSS out 20kb, I will make the region around that new tss 20kb so I dont get anything in the gene body
 
     # not using 20kb anymore because it looks weird so will use 8kb instead
-    computeMatrix reference-point \
-    -S ${bw_names.join(" ")} \
+    computeMatrix scale-regions \
+    -S ${bw_names.join(" ")} ENCFF430PNX_minus_strand_methylation_CpG.bigWig  ENCFF459XNY_plus_strand_methylation_CpG.bigWig \
     -R ${up_proseq_genes} ${down_proseq_genes} ${unchanging_proseq_genes} \
-    --referencePoint "TSS" \
+    --regionBodyLength 5000 \
     --beforeRegionStartLength 5000 \
     --afterRegionStartLength 5000 \
     --binSize 100 \
@@ -6318,10 +6577,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6334,10 +6593,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6351,10 +6610,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6363,10 +6622,10 @@ process signal_over_gene_tss_process {
 
     ############
 
-    computeMatrix reference-point \
-    -S ${bw_names.join(" ")} \
+    computeMatrix scale-regions \
+    -S ${bw_names.join(" ")} ENCFF430PNX_minus_strand_methylation_CpG.bigWig  ENCFF459XNY_plus_strand_methylation_CpG.bigWig \
     -R up_proseq_minusStrand.tsv down_proseq_minusStrand.tsv unchanging_proseq_minusStrand.tsv \
-    --referencePoint "TSS" \
+    --regionBodyLength 5000 \
     --beforeRegionStartLength 5000 \
     --afterRegionStartLength 5000 \
     --binSize 100 \
@@ -6384,10 +6643,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6400,10 +6659,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6417,19 +6676,19 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
 
 
-    computeMatrix reference-point \
-    -S ${bw_names.join(" ")} \
+    computeMatrix scale-regions \
+    -S ${bw_names.join(" ")} ENCFF430PNX_minus_strand_methylation_CpG.bigWig  ENCFF459XNY_plus_strand_methylation_CpG.bigWig \
     -R up_proseq_plusStrand.tsv down_proseq_plusStrand.tsv unchanging_proseq_plusStrand.tsv \
-    --referencePoint "TSS" \
+    --regionBodyLength 5000 \
     --beforeRegionStartLength 5000 \
     --afterRegionStartLength 5000 \
     --binSize 100 \
@@ -6447,10 +6706,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6463,10 +6722,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6480,10 +6739,10 @@ process signal_over_gene_tss_process {
     --zMin 0 \
     --zMax "auto" \
     --sortRegions "descend" \
-    --samplesLabel ${name_list.join(' ')} \
+    --samplesLabel ${name_list.join(' ')} ENCFF430PNX_minus_strand_methylation_CpG ENCFF459XNY_plus_strand_methylation_CpG \
     --labelRotation 30 \
     --heatmapWidth 9 \
-    --heatmapHeight 15 \
+    --heatmapHeight 30 \
     --dpi 300 \
     --sortUsing sum \
     --perGroup 
@@ -6843,39 +7102,72 @@ process get_CpG_islands_in_peaks_process {
     // new addition
     cpgIslands_in_merged_master_peaks = "masterpeaks_${exper_type}_cpg_islands.bed"
 
-    
+    valid_cpg_islands = "cpg_islands.valid.bed"
+    valid_up_peaks = "up_peaks.valid.bed"
+    valid_down_peaks = "down_peaks.valid.bed"
+    valid_unchanging_peaks = "unchanging_peaks.valid.bed"
+    valid_master_peaks = "master_peaks.valid.bed"
 
     """
     #!/usr/bin/env bash
+    set -euo pipefail
+
+    # BED uses zero-based coordinates. Clip negative starts to zero and reject
+    # malformed or zero-width rows before bedtools sees them.
+    sanitize_bed() {
+        local input=\$1
+        local output=\$2
+        awk 'BEGIN { FS = OFS = "\\t" }
+            NF == 0 || \$1 ~ /^#/ { next }
+            NF < 3 { printf "Invalid BED row in %s:%d (fewer than 3 columns)\\n", FILENAME, FNR > "/dev/stderr"; exit 2 }
+            \$2 !~ /^-?[0-9]+\$/ || \$3 !~ /^[0-9]+\$/ { printf "Invalid BED coordinates in %s:%d: %s\\n", FILENAME, FNR, \$0 > "/dev/stderr"; exit 2 }
+            {
+                if (\$2 < 0) {
+                    printf "Clipping negative BED start to 0 in %s:%d: %s\\n", FILENAME, FNR, \$0 > "/dev/stderr"
+                    \$2 = 0
+                }
+                if (\$3 <= \$2) {
+                    printf "Skipping zero-width/invalid BED interval in %s:%d: %s\\n", FILENAME, FNR, \$0 > "/dev/stderr"
+                    next
+                }
+                print
+            }' "\$input" > "\$output"
+    }
+
+    sanitize_bed "${cpg_island_unmasked_ch}" "${valid_cpg_islands}"
+    sanitize_bed "${up_peaks_ch}" "${valid_up_peaks}"
+    sanitize_bed "${down_peaks_ch}" "${valid_down_peaks}"
+    sanitize_bed "${unchanging_peaks_ch}" "${valid_unchanging_peaks}"
+    sanitize_bed "${masterpeaks_merged_peaks_ch}" "${valid_master_peaks}"
 
     # doing this 3 times 
 
     # first cpg islands in up peaks
     bedtools intersect \
-    -a ${cpg_island_unmasked_ch} \
-    -b ${up_peaks_ch} \
+    -a ${valid_cpg_islands} \
+    -b ${valid_up_peaks} \
     -wa \
     > ${cpgIslands_in_up_peaks}
 
     # second down peaks
     bedtools intersect \
-    -a ${cpg_island_unmasked_ch} \
-    -b ${down_peaks_ch} \
+    -a ${valid_cpg_islands} \
+    -b ${valid_down_peaks} \
     -wa \
     > ${cpgIslands_in_down_peaks}
 
     # third unchanging peaks
     bedtools intersect \
-    -a ${cpg_island_unmasked_ch} \
-    -b ${unchanging_peaks_ch} \
+    -a ${valid_cpg_islands} \
+    -b ${valid_unchanging_peaks} \
     -wa \
     > ${cpgIslands_in_unchanging_peaks}
 
     # new addition
     # fourth master peaks
     bedtools intersect \
-    -a ${cpg_island_unmasked_ch} \
-    -b ${masterpeaks_merged_peaks_ch} \
+    -a ${valid_cpg_islands} \
+    -b ${valid_master_peaks} \
     -wa \
     > ${cpgIslands_in_merged_master_peaks}
 
@@ -7083,6 +7375,8 @@ process plot_over_diff_cpg_regions_process {
 
     """
     #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
 
 
     computeMatrix reference-point -S ${bw_names.join(' ')} \
@@ -7229,6 +7523,8 @@ process atac_enrich_counts_process {
 
     """
     #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
 
     # i might have to clean each bed file so the start and stop are not the same
 
@@ -7580,6 +7876,8 @@ process atac_enrich_counts_2nd_version_process {
 
     """
     #!/usr/bin/env bash
+    # Plot helper fingerprint: ${java.security.MessageDigest.getInstance("SHA-256").digest((new File("${projectDir}/bin/deeptools_plot_text.py").text + new File("${projectDir}/bin/deeptools_plot_wrappers.sh").text).getBytes("UTF-8")).encodeHex().toString()}
+    source "${projectDir}/bin/deeptools_plot_wrappers.sh"
 
     
 
@@ -7665,8 +7963,59 @@ process r_atac_enrich_plot_process {
     library(readr)
     library(ggplot2)
 
-    condition_one = read_tsv("./${condition_one}")
-    condition_two = read_tsv("./${condition_two}")
+    # Older enrichment wrappers inserted newlines in the two label fields.
+    # Recover only complete five-field records; never repair the numeric fields.
+    read_enrichment_counts <- function(path) {
+        expected <- c("file", "featureType", "percent", "featureReadCount", "totalReadCount")
+        lines <- readLines(path, warn = FALSE)
+        invalid <- function() stop(paste("Malformed enrichment table:", path,
+            "Expected two labels followed by percent, featureReadCount and totalReadCount. Regenerate this counts table."))
+        if (length(lines) < 2L || !identical(strsplit(lines[1], "\\t", fixed = TRUE)[[1]], expected)) invalid()
+        records <- character()
+        pending <- character()
+        repaired <- FALSE
+        for (line in lines[-1]) {
+            pending <- c(pending, line)
+            record <- paste(pending, collapse = "\\n")
+            tabs <- nchar(record) - nchar(gsub("\\t", "", record, fixed = TRUE))
+            if (tabs > 4L) invalid()
+            if (tabs < 4L) next
+            fields <- strsplit(record, "\\t", fixed = TRUE)[[1]]
+            if (length(fields) != 5L || any(grepl("\\n", fields[3:5], fixed = TRUE))) invalid()
+            repaired <- repaired || length(pending) > 1L
+            # Original underscores cannot be recovered from wrapped display labels.
+            # Join their line breaks with spaces without guessing filename tokens.
+            fields[1:2] <- gsub("\\n", " ", fields[1:2], fixed = TRUE)
+            records <- c(records, paste(fields, collapse = "\\t"))
+            pending <- character()
+        }
+        if (length(pending) || !length(records)) invalid()
+        counts <- read_tsv(I(paste(c(lines[1], records), collapse = "\\n")), quote = "",
+            col_types = cols(file = col_character(), featureType = col_character(),
+                percent = col_double(), featureReadCount = col_double(), totalReadCount = col_double()))
+        if (!identical(names(counts), expected) || nrow(problems(counts)) > 0L ||
+            anyNA(counts) || any(!nzchar(counts\$file)) || any(!nzchar(counts\$featureType)) ||
+            length(unique(counts\$file)) != 1L || anyDuplicated(counts\$featureType) ||
+            any(!is.finite(counts\$percent) | counts\$percent < 0 | counts\$percent > 100) ||
+            any(!is.finite(counts\$featureReadCount) | counts\$featureReadCount < 0) ||
+            any(!is.finite(counts\$totalReadCount) | counts\$totalReadCount <= 0) ||
+            any(counts\$featureReadCount > counts\$totalReadCount) ||
+            any(abs(counts\$percent - 100 * counts\$featureReadCount / counts\$totalReadCount) > 0.011)) {
+            stop(paste("Invalid enrichment counts or duplicate regions in", path))
+        }
+        if (repaired) message("Recovered wrapped label fields in ", path,
+            "; numeric values unchanged. Regenerate counts to restore exact filename identifiers.")
+        counts
+    }
+
+    condition_one = read_enrichment_counts("./${condition_one}")
+    condition_two = read_enrichment_counts("./${condition_two}")
+    # Match the regions by their identifiers, not by incidental row order.
+    if (!setequal(condition_one\$featureType, condition_two\$featureType)) {
+        stop("The two enrichment tables contain different region sets.")
+    }
+    condition_two <- condition_two[match(condition_one\$featureType, condition_two\$featureType), ]
+
 
     atac_narrow_enrichment_counts_v1 = data.frame(featureType = condition_one\$featureType, log2FC = log2(condition_one\$percent/condition_two\$percent) )
 
@@ -7679,32 +8028,27 @@ process r_atac_enrich_plot_process {
     atac_narrow_enrichment_counts_v2\$color = ifelse( atac_narrow_enrichment_counts_v2\$log2FC > 0, 'up', 'down')
 
 
-    # only need to get the new names one time
-
-    print(atac_narrow_enrichment_counts_v1\$featureType)
-
-    string_test = strsplit(atac_narrow_enrichment_counts_v1\$featureType, "_")
-
-    new_names = sapply(string_test, function(x) {
-        paste(na.omit(x[c(1:4,12,13)]), collapse = "_")
-    })
-
-    new_names
-
-    #new_name = paste(na.omit(string_test[[1]][1:5-12-13]), collapse = "_")
-    #new_name
-
-    # now here is where I change the featureType names to the new names that should be shorter, and do it in both versions of the experiment design
-    atac_narrow_enrichment_counts_v1["featureType"] = new_names
-    atac_narrow_enrichment_counts_v2["featureType"] = new_names
-
-    print(atac_narrow_enrichment_counts_v1\$featureType)
-                                         
+    # Preserve the original first-four-plus-fields-12-and-13 display names.
+    # Apply shortening only to labels so distinct regions remain distinct bars.
+    enrichment_labels <- function(labels) {
+        # Cached wrapped labels have spaces in place of the original underscores.
+        parts_list <- lapply(labels, function(label) {
+            if (grepl("_", label, fixed = TRUE)) strsplit(label, "_", fixed = TRUE)[[1]]
+            else strsplit(label, " +")[[1]]
+        })
+        vapply(parts_list, function(parts) {
+            paste(na.omit(parts[c(1:4, 12, 13)]), collapse = "_")
+        }, character(1))
+    }
 
     ggplot(data = atac_narrow_enrichment_counts_v1, aes(x = featureType, y = log2FC, fill = color) )+
         geom_bar(stat = "identity")+
+        scale_x_discrete(labels = enrichment_labels)+
         scale_fill_manual(values=c( "up" = "green", "down" = "gray"))+
-        theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 9), plot.caption = element_text(hjust = 0, size = 9),
+        theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 12),
+        axis.text.y = element_text(size = 12), axis.title = element_text(size = 13),
+        legend.text = element_text(size = 12), legend.title = element_text(size = 13),
+        plot.title = element_text(size = 14), plot.caption = element_text(hjust = 0, size = 12),
         plot.margin = margin(t = 10, r = 10, b = 30, l = 10) )+
         labs(title = paste0( "${peak_type} ", 'log2FC ', condition_one\$file[1], '_vs_', condition_two\$file[1]))+
         scale_y_continuous(labels = scales::label_number())
@@ -7716,8 +8060,12 @@ process r_atac_enrich_plot_process {
 
     ggplot(data = atac_narrow_enrichment_counts_v2, aes(x = featureType, y = log2FC, fill = color) )+
         geom_bar(stat = "identity")+
+        scale_x_discrete(labels = enrichment_labels)+
         scale_fill_manual(values=c( "up" = "green", "down" = "gray"))+
-        theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 9), plot.caption = element_text(hjust = 0, size = 9),
+        theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 12),
+        axis.text.y = element_text(size = 12), axis.title = element_text(size = 13),
+        legend.text = element_text(size = 12), legend.title = element_text(size = 13),
+        plot.title = element_text(size = 14), plot.caption = element_text(hjust = 0, size = 12),
         plot.margin = margin(t = 10, r = 10, b = 30, l = 10) )+
         labs(title = paste0("${peak_type} ", 'log2FC ', condition_two\$file[1], '_vs_',condition_one\$file[1]))+
         scale_y_continuous(labels = scales::label_number())
@@ -7771,8 +8119,59 @@ process r_atac_enrich_plot_2nd_version_process {
     library(readr)
     library(ggplot2)
 
-    condition_one = read_tsv("./${condition_one}")
-    condition_two = read_tsv("./${condition_two}")
+    # Older enrichment wrappers inserted newlines in the two label fields.
+    # Recover only complete five-field records; never repair the numeric fields.
+    read_enrichment_counts <- function(path) {
+        expected <- c("file", "featureType", "percent", "featureReadCount", "totalReadCount")
+        lines <- readLines(path, warn = FALSE)
+        invalid <- function() stop(paste("Malformed enrichment table:", path,
+            "Expected two labels followed by percent, featureReadCount and totalReadCount. Regenerate this counts table."))
+        if (length(lines) < 2L || !identical(strsplit(lines[1], "\\t", fixed = TRUE)[[1]], expected)) invalid()
+        records <- character()
+        pending <- character()
+        repaired <- FALSE
+        for (line in lines[-1]) {
+            pending <- c(pending, line)
+            record <- paste(pending, collapse = "\\n")
+            tabs <- nchar(record) - nchar(gsub("\\t", "", record, fixed = TRUE))
+            if (tabs > 4L) invalid()
+            if (tabs < 4L) next
+            fields <- strsplit(record, "\\t", fixed = TRUE)[[1]]
+            if (length(fields) != 5L || any(grepl("\\n", fields[3:5], fixed = TRUE))) invalid()
+            repaired <- repaired || length(pending) > 1L
+            # Original underscores cannot be recovered from wrapped display labels.
+            # Join their line breaks with spaces without guessing filename tokens.
+            fields[1:2] <- gsub("\\n", " ", fields[1:2], fixed = TRUE)
+            records <- c(records, paste(fields, collapse = "\\t"))
+            pending <- character()
+        }
+        if (length(pending) || !length(records)) invalid()
+        counts <- read_tsv(I(paste(c(lines[1], records), collapse = "\\n")), quote = "",
+            col_types = cols(file = col_character(), featureType = col_character(),
+                percent = col_double(), featureReadCount = col_double(), totalReadCount = col_double()))
+        if (!identical(names(counts), expected) || nrow(problems(counts)) > 0L ||
+            anyNA(counts) || any(!nzchar(counts\$file)) || any(!nzchar(counts\$featureType)) ||
+            length(unique(counts\$file)) != 1L || anyDuplicated(counts\$featureType) ||
+            any(!is.finite(counts\$percent) | counts\$percent < 0 | counts\$percent > 100) ||
+            any(!is.finite(counts\$featureReadCount) | counts\$featureReadCount < 0) ||
+            any(!is.finite(counts\$totalReadCount) | counts\$totalReadCount <= 0) ||
+            any(counts\$featureReadCount > counts\$totalReadCount) ||
+            any(abs(counts\$percent - 100 * counts\$featureReadCount / counts\$totalReadCount) > 0.011)) {
+            stop(paste("Invalid enrichment counts or duplicate regions in", path))
+        }
+        if (repaired) message("Recovered wrapped label fields in ", path,
+            "; numeric values unchanged. Regenerate counts to restore exact filename identifiers.")
+        counts
+    }
+
+    condition_one = read_enrichment_counts("./${condition_one}")
+    condition_two = read_enrichment_counts("./${condition_two}")
+    # Match the regions by their identifiers, not by incidental row order.
+    if (!setequal(condition_one\$featureType, condition_two\$featureType)) {
+        stop("The two enrichment tables contain different region sets.")
+    }
+    condition_two <- condition_two[match(condition_one\$featureType, condition_two\$featureType), ]
+
 
     atac_narrow_enrichment_counts_v1 = data.frame(featureType = condition_one\$featureType, log2FC = log2(condition_one\$percent/condition_two\$percent) )
 
@@ -7785,32 +8184,27 @@ process r_atac_enrich_plot_2nd_version_process {
     atac_narrow_enrichment_counts_v2\$color = ifelse( atac_narrow_enrichment_counts_v2\$log2FC > 0, 'up', 'down')
 
 
-    # only need to get the new names one time
-
-    print(atac_narrow_enrichment_counts_v1\$featureType)
-
-    string_test = strsplit(atac_narrow_enrichment_counts_v1\$featureType, "_")
-
-    new_names = sapply(string_test, function(x) {
-        paste(na.omit(x[c(1:4,12,13)]), collapse = "_")
-    })
-
-    new_names
-
-    #new_name = paste(na.omit(string_test[[1]][1:5-12-13]), collapse = "_")
-    #new_name
-
-    # now here is where I change the featureType names to the new names that should be shorter, and do it in both versions of the experiment design
-    atac_narrow_enrichment_counts_v1["featureType"] = new_names
-    atac_narrow_enrichment_counts_v2["featureType"] = new_names
-
-    print(atac_narrow_enrichment_counts_v1\$featureType)
-                                         
+    # Preserve the original first-four-plus-fields-12-and-13 display names.
+    # Apply shortening only to labels so distinct regions remain distinct bars.
+    enrichment_labels <- function(labels) {
+        # Cached wrapped labels have spaces in place of the original underscores.
+        parts_list <- lapply(labels, function(label) {
+            if (grepl("_", label, fixed = TRUE)) strsplit(label, "_", fixed = TRUE)[[1]]
+            else strsplit(label, " +")[[1]]
+        })
+        vapply(parts_list, function(parts) {
+            paste(na.omit(parts[c(1:4, 12, 13)]), collapse = "_")
+        }, character(1))
+    }
 
     ggplot(data = atac_narrow_enrichment_counts_v1, aes(x = featureType, y = log2FC, fill = color) )+
         geom_bar(stat = "identity")+
+        scale_x_discrete(labels = enrichment_labels)+
         scale_fill_manual(values=c( "up" = "green", "down" = "gray"))+
-        theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 9), plot.caption = element_text(hjust = 0, size = 9),
+        theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 12),
+        axis.text.y = element_text(size = 12), axis.title = element_text(size = 13),
+        legend.text = element_text(size = 12), legend.title = element_text(size = 13),
+        plot.title = element_text(size = 14), plot.caption = element_text(hjust = 0, size = 12),
         plot.margin = margin(t = 10, r = 10, b = 30, l = 10) )+
         labs(title = paste0('Bigwig signal ', "${peak_type} ", 'log2FC ', condition_one\$file[1], '_vs_', condition_two\$file[1]))+
         scale_y_continuous(labels = scales::label_number())
@@ -7822,8 +8216,12 @@ process r_atac_enrich_plot_2nd_version_process {
 
     ggplot(data = atac_narrow_enrichment_counts_v2, aes(x = featureType, y = log2FC, fill = color) )+
         geom_bar(stat = "identity")+
+        scale_x_discrete(labels = enrichment_labels)+
         scale_fill_manual(values=c( "up" = "green", "down" = "gray"))+
-        theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 9), plot.caption = element_text(hjust = 0, size = 9),
+        theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 12),
+        axis.text.y = element_text(size = 12), axis.title = element_text(size = 13),
+        legend.text = element_text(size = 12), legend.title = element_text(size = 13),
+        plot.title = element_text(size = 14), plot.caption = element_text(hjust = 0, size = 12),
         plot.margin = margin(t = 10, r = 10, b = 30, l = 10) )+
         labs(title = paste0('Bigwig signal ', "${peak_type} ", 'log2FC ', condition_two\$file[1], '_vs_',condition_one\$file[1]))+
         scale_y_continuous(labels = scales::label_number())

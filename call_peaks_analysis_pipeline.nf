@@ -1,24 +1,57 @@
 nextflow.enable.dsl=2
 
+// PDF text resizing is disabled. Keep this stage commented out so the main
+// pipeline completes without launching a separate post-processing workflow.
+/*
+params.scale_plot_pdfs = true
+params.plot_pdf_directory = './'
+params.plot_text_fraction = 0.015
+params.scaled_pdf_output_dir = './scaled_plot_pdfs'
+*/
+
+
 // this is the path where i got hera's bam files from: /lustre/fs4/risc_lab/scratch/hcanaj/K562_cutandtag_H1low_alignedbam_012925_hg38/all_aligned_bams_bw_hg38
 
 // the bams and bai files should have 3 replicates if you want it to work with idr
 params.control_bams = 'bam_files/H1low_*{bam,bam.bai}'
 params.other_control_bams = 'bam_files/dH1_*{bam,bam.bai}'
+params.control_bams_additional = ''
 //params.published_bam = "bam_files/ENCFF915XIL_*{bam,bam.bai}"
 //params.published_bam = "bam_files/ENCFF905CZD_*{bam,bam.bai}"
 
-norm_control_bams_index_tuple_ch = Channel.fromFilePairs(params.control_bams)
-other_control_bams_index_tuple_ch = Channel.fromFilePairs(params.other_control_bams)
+params.wt_bams = 'bam_files/Scrm_*{bam,bam.bai}'
+params.wt_bams_additional = ''
+
+// Semicolon-separated patterns let the Shiny app add normalized BAMs to an
+// existing run while preserving its original input patterns.
+paired_bam_channel = { raw_patterns ->
+    def patterns = raw_patterns.toString().split(/[;\r\n]+/).collect { it.trim() }.findAll { it }
+    if (!patterns) {
+        throw new IllegalArgumentException('At least one BAM/BAI glob must be supplied.')
+    }
+    def combined_channel = Channel.fromFilePairs(patterns[0])
+    patterns.drop(1).each { pattern ->
+        combined_channel = combined_channel.concat(Channel.fromFilePairs(pattern))
+    }
+    combined_channel
+}
+
+norm_control_bams_index_tuple_ch = paired_bam_channel(params.control_bams)
+other_control_bams_index_tuple_ch = paired_bam_channel(params.other_control_bams)
 //published_bam_index_tuple_ch = Channel.fromFilePairs(params.published_bam)
 
 control_bams_index_tuple_ch = norm_control_bams_index_tuple_ch.concat(other_control_bams_index_tuple_ch )
+if (params.control_bams_additional?.toString()?.trim()) {
+    control_bams_index_tuple_ch = control_bams_index_tuple_ch.concat(paired_bam_channel(params.control_bams_additional))
+}
 
 //control_bams_index_tuple_ch.view()
 
 
-params.wt_bams = 'bam_files/Scrm_*{bam,bam.bai}'
-wt_bams_index_tuple_ch = Channel.fromFilePairs(params.wt_bams)
+wt_bams_index_tuple_ch = paired_bam_channel(params.wt_bams)
+if (params.wt_bams_additional?.toString()?.trim()) {
+    wt_bams_index_tuple_ch = wt_bams_index_tuple_ch.concat(paired_bam_channel(params.wt_bams_additional))
+}
 
 params.control_igg = '/lustre/fs4/home/rjohnson/pipelines/merged_hera_arnold_analysis/peak_calling_workflow/merged_bams/igg_bams/Scr*{bam,bam.bai}'
 control_igg_bam_index_tuple_ch = Channel.fromFilePairs(params.control_igg)
@@ -123,7 +156,7 @@ params.bisulfate_bigwig = file('/lustre/fs4/home/rjohnson/pipelines/hera_pipelin
 bisulfate_bigwig_ch = Channel.value(params.bisulfate_bigwig)
 
 // there is geo data for actual cpg islands in bed format that I have
-params.cpg_islands_unmasked_bed = file('bin/cpgIslands_unmasked_real_islands.bed')
+params.cpg_islands_unmasked_bed = params.get('cpg_islands_unmasked_bed') ?: file("${projectDir}/bin/cpgIslands_unmasked_real_islands.bed")
 cpg_island_unmasked_ch = Channel.value(params.cpg_islands_unmasked_bed)
 
 // now adding the ATAC-seq peaks up and down, to plot the atac-seq signal and the k27me3 signal of scrm and h1low
@@ -144,13 +177,26 @@ control_histone_bams = Channel.fromFilePairs(params.control_histone_signal)
 params.treatment_histone_signal = '/lustre/fs4/home/rjohnson/pipelines/merged_hera_arnold_analysis/peak_calling_workflow/merged_bams/H1lo_H3K27me3*{bam,bai}'
 treatment_histone_bams = Channel.fromFilePairs(params.treatment_histone_signal)
 
-// get the proseq bam files from the user if they are running the  ATAC-seq analysis
-// first I will merge the pro-seq bam files and then use the merged files as input here
+// User may provide Pro-seq or RNA-seq BAM/BAI pairs for the differential peak plots.
 params.rna_treatment_bam = '/lustre/fs4/home/rjohnson/pipelines/merged_hera_arnold_analysis/peak_calling_workflow/proseq_merged_bams/H1low_proseq_mergedbams_dedup*{bam.bai,bam}'
-treatment_proseq_bam = Channel.fromFilePairs(params.rna_treatment_bam)
+params.rna_treatment_bam_additional = ''
 
+// Control Pro-seq or RNA-seq BAM/BAI glob; keep the legacy channel name because
+// existing enrichment workflows already consume it.
 params.rna_control_bam = '/lustre/fs4/home/rjohnson/pipelines/merged_hera_arnold_analysis/peak_calling_workflow/proseq_merged_bams/Scr_proseq_mergedbams_dedup*{bam.bai,bam}'
-control_proseq_bam = Channel.fromFilePairs(params.rna_control_bam)
+params.rna_control_bam_additional = ''
+
+// Keep the original RNA/Pro-seq patterns intact and append any optional
+// patterns supplied by the Shiny resume form.
+treatment_proseq_bam = paired_bam_channel(params.rna_treatment_bam)
+control_proseq_bam = paired_bam_channel(params.rna_control_bam)
+
+if (params.rna_treatment_bam_additional?.toString()?.trim()) {
+    treatment_proseq_bam = treatment_proseq_bam.concat(paired_bam_channel(params.rna_treatment_bam_additional))
+}
+if (params.rna_control_bam_additional?.toString()?.trim()) {
+    control_proseq_bam = control_proseq_bam.concat(paired_bam_channel(params.rna_control_bam_additional))
+}
 
 // control_proseq_bam.view{it -> "this is the input fromFilePairs for the control proseq: $it"}
 
@@ -199,6 +245,7 @@ include {
     get_roadmap_histone_enrichment_workflow;
     find_then_plot_atacseqPeaks_in_experiment_peaks_workflow;
     get_proximal_distal_atac_peaks_workflow;
+    plot_rna_signal_over_diff_peaks_workflow;
     mk_bw_call_peaks_workflow_sicer2
     //get_diff_peaks_workflow
 
@@ -337,6 +384,8 @@ workflow {
 
         // now recreating the above that will only use the true peak files generated from the pipeline itself
         plot_diff_peaks_over_diff_genes_workflow(up_peaks_list_true, down_peaks_list_true, unchanging_peaks_list_true, master_peak_list_true, wtvslowup_genebody_ch, wtvslowdown_nochange_ch, wtvslownochange, gtf_ch, ref_genome_size_ch, knownGene_ch, proseq_up_gene_ch, proseq_down_gene_ch, proseq_unchanging_gene_ch, combined_bigwig_peak_2grouped_ch)
+
+        plot_rna_signal_over_diff_peaks_workflow(control_proseq_bam, treatment_proseq_bam, up_peaks_list_true, down_peaks_list_true, unchanging_peaks_list_true, master_peak_list_true)
         
         // now to add a workflow to plot the atac-seq signal over the cut&run peaks
 
@@ -416,6 +465,8 @@ workflow {
 
             // now recreating the above that will only use the true peak files generated from the pipeline itself
             plot_diff_peaks_over_diff_genes_workflow(up_peaks_list_true, down_peaks_list_true, unchanging_peaks_list_true, master_peak_list_true, wtvslowup_genebody_ch, wtvslowdown_nochange_ch, wtvslownochange, gtf_ch, ref_genome_size_ch, knownGene_ch, proseq_up_gene_ch, proseq_down_gene_ch, proseq_unchanging_gene_ch, combined_bigwig_peak_2grouped_ch)
+
+            plot_rna_signal_over_diff_peaks_workflow(control_proseq_bam, treatment_proseq_bam, up_peaks_list_true, down_peaks_list_true, unchanging_peaks_list_true, master_peak_list_true)
             
             // now to add a workflow to plot the atac-seq signal over the cut&run peaks
 
@@ -497,6 +548,8 @@ workflow {
             ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
             plot_diff_peaks_over_diff_genes_workflow(up_peaks_list_true, down_peaks_list_true, unchanging_peaks_list_true, master_peak_list_true, wtvslowup_genebody_ch, wtvslowdown_nochange_ch, wtvslownochange, gtf_ch, ref_genome_size_ch, knownGene_ch, proseq_up_gene_ch, proseq_down_gene_ch, proseq_unchanging_gene_ch, combined_bigwig_peak_2grouped_ch)
+
+            plot_rna_signal_over_diff_peaks_workflow(control_proseq_bam, treatment_proseq_bam, up_peaks_list_true, down_peaks_list_true, unchanging_peaks_list_true, master_peak_list_true)
             
             // now to add a workflow to plot the atac-seq signal over the cut&run peaks
 
@@ -540,3 +593,53 @@ workflow {
     
     }
 }
+
+
+// Disabled PDF text scaling. The Shiny app displays original PNG/PDF plots.
+/*
+workflow.onComplete = {
+    if (workflow.success && params.scale_plot_pdfs) {
+        def launchDirectory = new File(workflow.launchDir.toString()).canonicalFile
+        def plotDirectory = new File(params.plot_pdf_directory.toString())
+        if (!plotDirectory.isAbsolute()) {
+            plotDirectory = new File(launchDirectory, params.plot_pdf_directory.toString())
+        }
+        def outputDirectory = new File(params.scaled_pdf_output_dir.toString())
+        if (!outputDirectory.isAbsolute()) {
+            outputDirectory = new File(launchDirectory, params.scaled_pdf_output_dir.toString())
+        }
+
+        def postprocessWorkflow = new File(projectDir.toString(), 'bin/scale_pdf_outputs.nf').canonicalPath
+        def pipelineConfig = new File(projectDir.toString(), 'nextflow.config').canonicalPath
+        // Give the nested post-processing run its own launch directory and Nextflow history.
+        // Otherwise its run becomes the newest entry in the main .nextflow/history and can
+        // confuse a later bare `nextflow run -resume` for the main pipeline.
+        def postprocessLaunchDirectory = new File(launchDirectory, '.pdf_scaling')
+        if (!postprocessLaunchDirectory.exists() && !postprocessLaunchDirectory.mkdirs()) {
+            System.err.println("Could not create PDF scaling launch directory: ${postprocessLaunchDirectory}")
+            return
+        }
+        def command = [
+            'nextflow', 'run', '-c', pipelineConfig, postprocessWorkflow, '-resume',
+            '--pdf_directory', plotDirectory.canonicalPath,
+            '--text_fraction', params.plot_text_fraction.toString(),
+            '--scaled_pdf_output_dir', outputDirectory.canonicalPath
+        ]
+        println "Main pipeline completed; starting final PDF text scaling in ${plotDirectory.canonicalPath}"
+        try {
+            def process = command.execute(null, postprocessLaunchDirectory)
+            def stdout = new StringBuffer()
+            def stderr = new StringBuffer()
+            process.consumeProcessOutput(stdout, stderr)
+            def exitCode = process.waitFor()
+            if (stdout) println stdout.toString()
+            if (stderr) System.err.println(stderr.toString())
+            if (exitCode != 0) {
+                System.err.println("PDF scaling workflow failed with exit code ${exitCode}; main pipeline tasks completed successfully")
+            }
+        } catch (Exception exc) {
+            System.err.println("Could not start PDF scaling workflow: ${exc.message}; main pipeline tasks completed successfully")
+        }
+    }
+}
+*/
