@@ -21,6 +21,8 @@ include {
     // find_diff_peaks_R_process;
     plot_at_up_down_peaks_process;
     signal_over_gene_tss_process;
+    rna_bam_to_bigwig_process;
+    plot_rna_signal_over_differential_peaks_process;
     bedtools_stranded_create_process;
     merge_concat_peaks_process;
     diff_peaks_intersect_diff_genes_process;
@@ -52,9 +54,12 @@ include {
 
 // this is the parallelization r scripts
 include {
-    find_diff_peaks_R_process;
-    find_diff_peaks_R_process_SE
+    find_diff_peaks_R_process
 }from '../modules/r_parallel_differential_analysis_module.nf'
+
+include {
+    find_diff_peaks_R_process_SE
+}from '../modules/r_parallel_differential_analysis_module_se.nf'
 
 
 
@@ -527,7 +532,7 @@ workflow mk_bw_call_peaks_workflow {
             
             }
             .groupTuple(by:0, sort:true)
-            //.view()
+            .view{it -> "this is the broadpeak tuple channel before entering find_idr_in_replicates_process: $it"}
             .set{broadpeak_gtuple_meta_ch}
 
         // split the broadpeaks so i have them grouped by their condition label
@@ -578,6 +583,10 @@ workflow mk_bw_call_peaks_workflow {
         // NOT DOING THIS ANYMORE. I merged the condition peaks in the process and that keeps peaks from chromosomes that were missing peaks
         //first_10kb_peakfile = merge_concat_peaks_process.out.first_100kb_merged_peak
         //second_10kb_peakfile = merge_concat_peaks_process.out.second_100kb_merged_peak
+
+        concat_master_peak_100bp = merge_concat_peaks_process.out.concat_100bp_merged_peak
+        concat_master_peak_500bp = merge_concat_peaks_process.out.concat_500bp_merged_peak
+        concat_master_peak_1kb = merge_concat_peaks_process.out.concat_1kb_merged_peak
 
         concat_master_peak_10kb = merge_concat_peaks_process.out.concat_10kb_merged_peak
         concat_master_peak_30kb = merge_concat_peaks_process.out.concat_30kb_merged_peak
@@ -709,6 +718,69 @@ workflow mk_bw_call_peaks_workflow {
         }
         else if (params.masterPeak30kb) {
             concat_master_peak_30kb
+                .map { file -> 
+                
+                file_basename = file.baseName
+                file_name = file.name
+
+                tokens = file_basename.tokenize("_")
+
+                condition_label = tokens[2]
+                exper_type = tokens[3]
+                merge_dist = tokens[4]
+
+                tuple(condition_label, exper_type, merge_dist, file_name, file)
+
+                }
+                //.groupTuple(by:1, sort:true)
+                .set{group_concat_idr_peaks_ch}
+
+            
+        }
+        else if (params.masterPeak100bp) {
+            concat_master_peak_100bp
+                .map { file -> 
+                
+                file_basename = file.baseName
+                file_name = file.name
+
+                tokens = file_basename.tokenize("_")
+
+                condition_label = tokens[2]
+                exper_type = tokens[3]
+                merge_dist = tokens[4]
+
+                tuple(condition_label, exper_type, merge_dist, file_name, file)
+
+                }
+                //.groupTuple(by:1, sort:true)
+                .set{group_concat_idr_peaks_ch}
+
+            
+        }
+        else if (params.masterPeak500bp) {
+            concat_master_peak_500bp
+                .map { file -> 
+                
+                file_basename = file.baseName
+                file_name = file.name
+
+                tokens = file_basename.tokenize("_")
+
+                condition_label = tokens[2]
+                exper_type = tokens[3]
+                merge_dist = tokens[4]
+
+                tuple(condition_label, exper_type, merge_dist, file_name, file)
+
+                }
+                //.groupTuple(by:1, sort:true)
+                .set{group_concat_idr_peaks_ch}
+
+            
+        }
+        else if (params.masterPeak1kb) {
+            concat_master_peak_1kb
                 .map { file -> 
                 
                 file_basename = file.baseName
@@ -2134,6 +2206,105 @@ workflow plot_diff_peaks_over_diff_genes_workflow {
 
 
 
+}
+
+
+workflow plot_rna_signal_over_diff_peaks_workflow {
+
+    take:
+    control_rna_bam
+    treatment_rna_bam
+    up_peaks_ch
+    down_peaks_ch
+    unchanging_peaks_ch
+    master_peaks_ch
+
+    main:
+
+    control_rna_bam
+        .map { sample_name, bam_bai_files -> tuple('control', sample_name.toString(), bam_bai_files) }
+        .concat(
+            treatment_rna_bam.map { sample_name, bam_bai_files -> tuple('treatment', sample_name.toString(), bam_bai_files) }
+        )
+        .set { rna_bam_with_condition_ch }
+
+    rna_bam_to_bigwig_process(rna_bam_with_condition_ch)
+
+    rna_bam_to_bigwig_process.out.rna_bigwig
+        .toList()
+        .filter { bigwig_records -> !bigwig_records.isEmpty() }
+        .map { bigwig_records ->
+            tuple(
+                bigwig_records.collect { it[0] },
+                bigwig_records.collect { it[1] },
+                bigwig_records.collect { it[2] }
+            )
+        }
+        .view { condition_labels, sample_labels, bigwig_files ->
+            "RNA-over-peaks bigWig input: conditions=${condition_labels}; samples=${sample_labels}; files=${bigwig_files.collect { it.name }}"
+        }
+        .set { all_rna_bigwigs_ch }
+
+    up_peaks_ch
+        .concat(down_peaks_ch, unchanging_peaks_ch, master_peaks_ch)
+        .flatten()
+        .collect()
+        .flatMap { differential_peak_files ->
+            differential_peak_files.collect { peak_file ->
+                def filename = peak_file.name
+                def peak_type
+                def peak_group
+
+                if (filename.startsWith('masterpeak_')) {
+                    def master_description = filename.replaceFirst(/^masterpeak_/, '').replaceFirst(/\.bed$/, '')
+                    def master_parts = master_description.split('_maxgap_', 2)
+                    if (master_parts.size() == 2) {
+                        def histone = master_parts[0].split('_')[0]
+                        peak_group = "${histone}_${master_parts[1]}"
+                        peak_type = 'master'
+                    }
+                } else {
+                    def match = filename =~ /^(up|down|unchanging|others)_(.+)_regulated_peaks\.bed$/
+                    if (match.matches()) {
+                        peak_type = match[0][1] == 'others' ? 'unchanging' : match[0][1]
+                        peak_group = match[0][2]
+                    }
+                }
+
+                // Normalize interpolated GStrings and regex Strings before
+                // groupTuple: equal-looking Groovy GString/String keys can
+                // have different hash codes and be split into separate groups.
+                if (peak_group && peak_type) tuple(peak_group.toString(), peak_type.toString(), peak_file)
+                else null
+            }.findAll { it != null }
+        }
+        .view { peak_group, peak_type, peak_file ->
+            "RNA-over-peaks parsed candidate: group=${peak_group}; type=${peak_type}; file=${peak_file.name}"
+        }
+        .groupTuple(by: 0)
+        .map { peak_group, peak_types, peak_files ->
+            def files_by_type = [:]
+            peak_types.eachWithIndex { peak_type, index -> files_by_type[peak_type] = peak_files[index] }
+            tuple(
+                peak_group,
+                files_by_type['up'],
+                files_by_type['down'],
+                files_by_type['unchanging'],
+                files_by_type['master']
+            )
+        }
+        .view { peak_group, up_file, down_file, unchanged_file, master_file ->
+            "RNA-over-peaks group before completeness filter: group=${peak_group}; up=${up_file?.name ?: 'MISSING'}; down=${down_file?.name ?: 'MISSING'}; unchanging=${unchanged_file?.name ?: 'MISSING'}; master=${master_file?.name ?: 'MISSING'}"
+        }
+        .filter { peak_group, up_file, down_file, unchanged_file, master_file ->
+            up_file != null && down_file != null && unchanged_file != null && master_file != null
+        }
+        .view { peak_group, up_file, down_file, unchanged_file, master_file ->
+            "RNA-over-peaks accepted group: group=${peak_group}; up=${up_file.name}; down=${down_file.name}; unchanging=${unchanged_file.name}; master=${master_file.name}"
+        }
+        .set { grouped_differential_peaks_ch }
+
+    plot_rna_signal_over_differential_peaks_process(all_rna_bigwigs_ch, grouped_differential_peaks_ch)
 }
 
 
